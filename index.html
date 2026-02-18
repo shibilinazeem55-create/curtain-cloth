@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KM Rexine Curtain Invoice</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+
+<style>
+
+body{
+font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+background:#f4f4f4;
+margin:0;
+padding:15px;
+}
+
+.container{
+max-width:900px;
+margin:auto;
+}
+
+.card{
+background:white;
+padding:18px;
+border-radius:14px;
+box-shadow:0 6px 18px rgba(0,0,0,0.08);
+margin-bottom:15px;
+}
+
+h2{
+text-align:center;
+margin-bottom:15px;
+font-size:20px;
+}
+
+input,select{
+width:100%;
+padding:14px;
+margin-bottom:12px;
+border-radius:10px;
+border:1px solid #ccc;
+font-size:16px;
+box-sizing:border-box;
+}
+
+button{
+width:100%;
+padding:14px;
+border:none;
+border-radius:10px;
+font-size:16px;
+font-weight:bold;
+margin-top:8px;
+cursor:pointer;
+}
+
+.primary{
+background:black;
+color:white;
+}
+
+.danger{
+background:#d9534f;
+color:white;
+}
+
+.curtainCard{
+background:#fafafa;
+padding:14px;
+border-radius:12px;
+margin-top:12px;
+border:1px solid #eee;
+}
+
+.row{
+display:flex;
+justify-content:space-between;
+margin-bottom:6px;
+font-size:14px;
+}
+
+.totalBox{
+margin-top:15px;
+padding:12px;
+background:#111;
+color:white;
+border-radius:12px;
+font-size:15px;
+}
+
+@media(min-width:768px){
+button{
+width:auto;
+}
+}
+
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<div class="card">
+
+<h2>KM REXINE Curtain Invoice</h2>
+
+<input type="text" id="customer" placeholder="Customer Name">
+
+<select id="type">
+<option value="roman">Roman Curtain</option>
+<option value="ripple">Ripple Curtain</option>
+</select>
+
+<input type="number" id="clothWidth" placeholder="Cloth Width (cm)">
+<input type="number" id="width" placeholder="Curtain Width (cm)">
+<input type="number" id="length" placeholder="Curtain Length (cm)">
+<input type="number" id="clothPrice" placeholder="Cloth Price (₹ per meter)">
+
+<button class="primary" onclick="addCurtain()">Add Curtain</button>
+<button class="primary" onclick="generatePDF()">Generate Invoice PDF</button>
+
+<div id="list"></div>
+
+<div class="totalBox" id="totals"></div>
+
+</div>
+</div>
+
+<script>
+
+let curtains=[];
+let editIndex=null;
+
+function roundHalf(n){ return Math.ceil(n*2)/2; }
+
+function addCurtain(){
+
+let customer=document.getElementById("customer").value;
+let type=document.getElementById("type").value;
+let clothWidthCM=parseFloat(document.getElementById("clothWidth").value);
+let widthCM=parseFloat(document.getElementById("width").value);
+let lengthCM=parseFloat(document.getElementById("length").value);
+let clothPrice=parseFloat(document.getElementById("clothPrice").value);
+
+if(!customer || !clothWidthCM || !widthCM || !lengthCM || !clothPrice){
+alert("Fill all fields");
+return;
+}
+
+let clothWidth=clothWidthCM/100;
+let width=widthCM/100;
+let length=lengthCM/100;
+
+let panels,cloth,measureText;
+
+if(type==="roman"){
+panels=Math.ceil((width+0.20)/clothWidth);
+cloth=panels*(length+0.32);
+let sqft=(width*length)*10.7639;
+measureText=sqft.toFixed(2)+" sq.ft";
+}
+
+if(type==="ripple"){
+panels=Math.ceil((width*2.5)/clothWidth);
+cloth=panels*(length+0.20);
+let runningFeet=width*3.28084;
+measureText=runningFeet.toFixed(2)+" ft";
+}
+
+cloth=roundHalf(cloth);
+let total=cloth*clothPrice;
+
+curtains.push({customer,type,measureText,cloth,total});
+updateUI();
+clearForm();
+}
+
+function updateUI(){
+
+let container=document.getElementById("list");
+container.innerHTML="";
+let grand=0,romanTotal=0,rippleTotal=0;
+
+curtains.forEach((c,i)=>{
+grand+=c.total;
+if(c.type==="roman") romanTotal+=parseFloat(c.measureText);
+if(c.type==="ripple") rippleTotal+=parseFloat(c.measureText);
+
+container.innerHTML+=`
+<div class="curtainCard">
+<div class="row"><strong>${i+1}. ${c.type.toUpperCase()}</strong></div>
+<div class="row"><span>Measure:</span><span>${c.measureText}</span></div>
+<div class="row"><span>Cloth:</span><span>${c.cloth.toFixed(2)} m</span></div>
+<div class="row"><span>Total:</span><span>₹ ${c.total.toFixed(2)}</span></div>
+<button class="danger" onclick="deleteCurtain(${i})">Delete</button>
+</div>
+`;
+});
+
+document.getElementById("totals").innerHTML=`
+Total Curtains: ${curtains.length}<br>
+Total Roman: ${romanTotal.toFixed(2)} sq.ft<br>
+Total Ripple: ${rippleTotal.toFixed(2)} ft<br>
+Grand Total: ₹ ${grand.toFixed(2)}
+`;
+}
+
+function deleteCurtain(i){
+curtains.splice(i,1);
+updateUI();
+}
+
+function clearForm(){
+document.getElementById("width").value="";
+document.getElementById("length").value="";
+document.getElementById("clothPrice").value="";
+}
+
+/* PROFESSIONAL PDF */
+
+async function generatePDF(){
+
+const { jsPDF } = window.jspdf;
+const doc = new jsPDF();
+let pageWidth = doc.internal.pageSize.getWidth();
+
+doc.setFillColor(20,20,20);
+doc.rect(0,0,pageWidth,35,"F");
+
+doc.setTextColor(255,255,255);
+doc.setFontSize(20);
+doc.text("KM REXINE",pageWidth/2,18,{align:"center"});
+
+doc.setFontSize(11);
+doc.text("Premium Curtain Invoice",pageWidth/2,28,{align:"center"});
+
+doc.setTextColor(0,0,0);
+doc.setFontSize(10);
+doc.text("Date: "+new Date().toLocaleDateString(),14,45);
+
+let rows=[];
+let grand=0,romanTotal=0,rippleTotal=0;
+
+curtains.forEach((c,i)=>{
+grand+=c.total;
+if(c.type==="roman") romanTotal+=parseFloat(c.measureText);
+if(c.type==="ripple") rippleTotal+=parseFloat(c.measureText);
+
+rows.push([
+i+1,
+c.type.toUpperCase(),
+c.measureText,
+c.cloth.toFixed(2)+" m",
+"₹ "+c.total.toFixed(2)
+]);
+});
+
+doc.autoTable({
+startY:50,
+head:[["No","Type","Measure","Cloth","Total"]],
+body:rows,
+theme:"striped",
+headStyles:{fillColor:[30,30,30]},
+styles:{halign:"center"}
+});
+
+let y=doc.lastAutoTable.finalY+15;
+
+doc.setFontSize(11);
+doc.text("Total Roman: "+romanTotal.toFixed(2)+" sq.ft",14,y);
+doc.text("Total Ripple: "+rippleTotal.toFixed(2)+" ft",14,y+7);
+
+doc.setFontSize(14);
+doc.text("Grand Total: ₹ "+grand.toFixed(2),pageWidth-20,y+10,{align:"right"});
+
+doc.save("KM_Rexine_Invoice.pdf");
+}
+
+</script>
+</body>
+</html>
